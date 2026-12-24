@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VitalAge</title>
+<style>
+:root{color-scheme:light;--bg:#f3f6f5;--card:#fff;--ink:#14201d;--mute:#5a6864;--line:#d9e1de;--young:#257de0;--old:#d93b3c;--accent:#0b5d4e}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#101614;--card:#191f1d;--ink:#ecf1ef;--mute:#9babA6;--line:#2e3835;--young:#338ced;--old:#eb6263;--accent:#5cc4ad}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 ui-sans-serif,system-ui,sans-serif}
+main{max-width:1160px;margin:auto;padding:32px 24px 56px}
+h1{font:600 30px/1.15 ui-serif,Georgia,serif;margin:0 0 6px}h2{font-size:15px;margin:0 0 12px}
+p{margin:0}.mute{color:var(--mute)}header{margin-bottom:24px;max-width:66ch}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+label{display:block;font-size:13px;color:var(--mute)}
+input,select{width:100%;margin-top:3px;padding:7px 9px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;font-variant-numeric:tabular-nums}
+input:invalid{border-color:var(--old)}:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button{font:inherit;font-weight:600;padding:9px 14px;border-radius:7px;border:1px solid var(--accent);background:var(--accent);color:var(--bg);cursor:pointer}
+button.alt{background:none;color:var(--accent)}.row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.right{position:sticky;top:16px}.big{font:600 60px/1 ui-serif,Georgia,serif}.nums{display:flex;gap:36px;flex-wrap:wrap}.nums .mid{font-size:34px;line-height:60px}
+svg{display:block;width:100%;height:auto;margin-top:16px;overflow:visible}svg text{fill:var(--mute);font-size:12px}
+.d{display:grid;grid-template-columns:minmax(0,170px) 1fr 58px;gap:10px;align-items:center;font-size:13px;height:26px}
+.track{position:relative;height:12px;border-left:0}.track:before{content:"";position:absolute;left:50%;top:-7px;bottom:-7px;width:1px;background:var(--line)}
+.bar{position:absolute;top:0;height:12px}.val{text-align:right;font-variant-numeric:tabular-nums}
+.note{font-size:13px;margin-top:12px}#err{color:var(--old)}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:right;padding:6px 4px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}th:first-child,td:first-child{text-align:left}th{color:var(--mute);font-weight:500}
+@media(max-width:820px){.cols{grid-template-columns:minmax(0,1fr)}.right{position:static}main{padding:20px 16px}}
+</style></head><body><main>
+<header><h1>How old does your blood say you are?</h1>
+<p class="mute">Estimates 10-year mortality risk and biological age from a routine check-up, learned from US health survey participants and their later death records. Runs only on this computer. A research demo, not medical advice.</p></header>
+<div class="cols"><section>
+<div class="row"><button id="rand">Load a real participant</button><button class="alt" id="typ">Typical values</button><button class="alt" id="clr">Clear blood tests</button></div>
+<form id="f"><div class="card"><h2>About the person</h2><div class="grid" id="g0"></div></div>
+<div class="card"><h2>Blood tests</h2><div class="grid" id="g1"></div><p class="note mute">Leave anything you don't know blank. If your lab reports C-reactive protein in mg/L, divide by 10.</p></div></form>
+</section><section class="right">
+<div class="card" aria-live="polite"><div class="nums"><div><p class="mute">Biological age</p><p class="big" id="bio">–</p></div><div><p class="mute">10-year mortality risk</p><p class="big mid" id="risk">–</p></div></div>
+<svg id="line" viewBox="0 0 480 64" role="img" aria-label="Biological age compared with calendar age"></svg>
+<p class="note" id="say"></p><p class="note" id="err" role="alert"></p>
+<div id="out" hidden class="note"><button class="alt" id="rev" type="button">Reveal what really happened</button><p id="truth"></p></div></div>
+<div class="card"><h2>What moves the estimate</h2><div id="drv"></div><p class="note mute">Approximate years added (red) or removed (blue) compared with the average participant. These are associations, not causes: changing a value here does not mean changing it in life would have that effect.</p></div>
+</section></div>
+<section class="card" id="mc" hidden><h2>How well it works on people it never saw</h2><table id="mt"></table><p class="note mute" id="mn"></p></section>
+</main><script>
+const $=i=>document.getElementById(i),f=$("f");let F={},outcome=null,seq=0,timer;
+const sel=(n,l,o)=>`<label>${l}<select name="${n}">${o.map(([v,t])=>`<option value="${v}">${t}</option>`).join("")}</select></label>`;
+const yn=[["0","No"],["1","Yes"],["","Not known"]],about=["age","bmi","waist","sbp","dbp"];
+const inp=k=>{const m=F[k];return`<label>${m.label} <small>${m.unit}</small><input name="${k}" type="number" step="any" min="${m.min}" max="${m.max}" ${k=="age"?"required":""}></label>`};
+const show=x=>+(+x).toPrecision(4);
+function typical(){for(const k in F)f[k].value=show(F[k].typical[1]);f.male.value="0";f.smoke.value="never";for(const k of["diabetes","heart_disease","cancer"])f[k].value="0"}
+function read(){const p={male:+f.male.value};for(const k of[...Object.keys(F),"diabetes","heart_disease","cancer"])p[k]=f[k].value===""?null:+f[k].value;
+ const s=f.smoke.value;p.smoker=s===""?null:+(s=="now");p.ex_smoker=s===""?null:+(s=="ex");return p}
+async function run(){const my=++seq;if(!f.checkValidity()){const b=f.querySelector(":invalid"),m=F[b.name];$("err").textContent=`${m.label} must be between ${m.min} and ${m.max} ${m.unit}. The estimate shown is for the last valid values.`;return}
+ try{const p=read(),r=await fetch("/api/predict",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(p)});if(!r.ok)throw 0;const d=await r.json();if(my==seq){$("err").textContent="";draw(p,d)}}
+ catch{$("err").textContent="Could not reach the local model. Check that the app is still running in your terminal."}}
+function pct(x){return x<.01?"<1%":x>.99?">99%":Math.round(x*100)+"%"}
+function draw(p,d){if(!d.enough_labs){$("bio").textContent="–";$("risk").textContent=pct(d.risk);$("line").innerHTML="";$("say").textContent=`Enter at least 9 blood tests to see a biological age. Risk range ${pct(d.risk_low)} to ${pct(d.risk_high)}.`;drivers(d);return}
+ const b=Math.round(d.bio_age),g=b-p.age;$("bio").textContent=b>=100?"100+":b<=18?"≤18":b;$("risk").textContent=pct(d.risk);
+ const X=a=>10+(Math.min(100,Math.max(18,a))-18)/82*460,c=g>0?"var(--old)":"var(--young)";
+ $("line").innerHTML=`<line x1="10" x2="470" y1="32" y2="32" stroke="var(--line)" stroke-width="2"/>${[20,40,60,80,100].map(t=>`<text x="${X(t)}" y="60" text-anchor="middle">${t}</text>`).join("")}
+ <line x1="${X(d.bio_low)}" x2="${X(d.bio_high)}" y1="32" y2="32" stroke="${c}" stroke-width="10" opacity=".28" stroke-linecap="round"/><circle cx="${X(p.age)}" cy="32" r="6" fill="var(--card)" stroke="var(--ink)" stroke-width="2"/><circle cx="${X(d.bio_age)}" cy="32" r="7" fill="${c}" stroke="var(--card)" stroke-width="2"/><text x="${X(p.age)}" y="14" text-anchor="middle">calendar age ${p.age}</text>`;
+ $("say").textContent=(g?`${Math.abs(g)} years ${g>0?"older":"younger"} than`:"The same as")+` their calendar age. Model range ${Math.round(d.bio_low)} to ${Math.round(d.bio_high)}; risk ${pct(d.risk_low)} to ${pct(d.risk_high)}.`+(d.unusual.length?` Less reliable: ${d.unusual.join(", ")} is outside what the model usually saw.`:"");
+ drivers(d)}
+function drivers(d){const t=d.drivers.slice(0,10),mx=Math.max(4,...t.map(v=>Math.abs(v.years)));
+ $("drv").innerHTML=t.map(v=>{const w=Math.abs(v.years)/mx*50;return`<div class="d"><span>${v.label}${v.given?"":" (blank)"}</span><span class="track"><span class="bar" style="width:${w}%;${v.years>0?"left:50%;border-radius:0 4px 4px 0;background:var(--old)":`left:${50-w}%;border-radius:4px 0 0 4px;background:var(--young)`}"></span></span><span class="val">${v.years>0?"+":"−"}${Math.abs(v.years).toFixed(1)}</span></div>`}).join("")}
+function forget(){outcome=null;$("out").hidden=true;$("truth").textContent="";$("rev").hidden=false}
+f.addEventListener("input",()=>{forget();clearTimeout(timer);timer=setTimeout(run,150)});f.addEventListener("submit",e=>e.preventDefault());
+$("typ").onclick=()=>{forget();typical();run()};
+$("clr").onclick=()=>{forget();for(const k in F)if(!about.includes(k))f[k].value="";run()};
+$("rand").onclick=async()=>{const r=await(await fetch("/api/participant")).json(),p=r.person;forget();for(const k in F)f[k].value=p[k]??"";f.male.value=p.male;
+ for(const k of["diabetes","heart_disease","cancer"])f[k].value=p[k]??"";f.smoke.value=p.smoker==null?"":p.smoker?"now":p.ex_smoker?"ex":"never";outcome=r.outcome;$("out").hidden=false;run()};
+$("rev").onclick=()=>{$("rev").hidden=true;$("truth").textContent=outcome.died_10y?`This participant died ${outcome.years} years after the blood test.`:`This participant was alive 10 years after the blood test.`};
+(async()=>{const m=await(await fetch("/api/meta")).json();F=m.fields;
+ $("g0").innerHTML=inp("age")+sel("male","Sex",[["0","Female"],["1","Male"]])+["bmi","waist","sbp","dbp"].map(inp).join("")+sel("smoke","Smoking",[["never","Never"],["ex","Former"],["now","Current"],["","Not known"]])+sel("diabetes","Diabetes diagnosis",yn)+sel("heart_disease","Heart disease or stroke",yn)+sel("cancer","Past cancer",yn);
+ $("g1").innerHTML=Object.keys(F).filter(k=>!about.includes(k)).map(inp).join("");typical();run();
+ if(m.metrics){const q=m.metrics;$("mc").hidden=false;$("mt").innerHTML="<tr><th>Model</th><th>AUC</th><th>95% interval</th><th>Brier (lower is better)</th></tr>"+Object.entries(q.models).map(([n,v])=>`<tr><td>${n}</td><td>${v.auc.toFixed(3)}</td><td>${v.auc_ci.map(x=>x.toFixed(3)).join(" to ")}</td><td>${v.brier.toFixed(4)}</td></tr>`).join("");
+ $("mn").textContent=`Tested on ${q.test.n.toLocaleString()} adults from ${q.test.survey}, of whom ${q.test.deaths} died within 10 years. The model was built only on earlier surveys.`}})();
+</script></body></html>

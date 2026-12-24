@@ -1,0 +1,15 @@
+[project]
+name = "vitalage"
+version = "0.1.0"
+description = "Local 10-year mortality risk and biological age from routine blood tests (NHANES)"
+requires-python = ">=3.12,<3.13"
+dependencies = ["numpy", "pandas", "scikit-learn", "xgboost", "tabicl", "lifelines", "matplotlib", "fastapi", "uvicorn", "joblib", "truststore"]
+
+[dependency-groups]
+dev = ["pytest", "httpx"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
